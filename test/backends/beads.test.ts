@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseBacklog } from "../../src/backends/markdown-grammar.js";
 import { parseConfigToml, resolveConfig } from "../../src/config.js";
 import { resolveTasksContext } from "../../src/context.js";
+import { listCommand } from "../../src/commands/crud.js";
+import { readyCommand } from "../../src/commands/state.js";
 import { AxiError } from "../../src/errors.js";
 import {
   BD_AVAILABLE,
@@ -120,6 +122,39 @@ describe.skipIf(!BD_AVAILABLE)("BeadsStore CRUD", () => {
     bl = makeBeadsBacklog();
   }, HOOK_TIMEOUT);
   afterAll(() => bl.cleanup());
+
+  it(
+    "scopes queues by assignee while honoring blockers owned by another mate",
+    async () => {
+      await bl.store.create({ id: "queue-blocker", title: "Sender blocker" });
+      await bl.store.create({
+        id: "queue-dependent",
+        title: "Receiver work",
+        deps: [{ type: "blocked-by", id: "queue-blocker" }],
+      });
+      for (const [id, assignee] of [
+        ["queue-blocker", "firstmate"],
+        ["queue-dependent", "secondmate"],
+      ]) {
+        execFileSync("bd", ["update", id, "--assignee", assignee], {
+          cwd: bl.dir,
+          env: { ...process.env, BEADS_DIR: join(bl.dir, ".beads") },
+          stdio: "ignore",
+        });
+      }
+      const ctx = { ...bl.ctx, store: new BeadsStore({ dir: bl.dir }) };
+      const filter = ["--assignee", "secondmate"];
+      expect(await listCommand(filter, ctx)).toContain("queue-dependent");
+      expect(await readyCommand(filter, ctx)).not.toContain("queue-dependent");
+      await ctx.store.transition("queue-blocker", "done");
+      const ready = await readyCommand(filter, ctx);
+      expect(ready).toContain("queue-dependent");
+      expect(ready).not.toContain("queue-blocker");
+      await ctx.store.remove("queue-dependent");
+      await ctx.store.remove("queue-blocker");
+    },
+    IT_TIMEOUT,
+  );
 
   it(
     "create round-trips every field and writes the mirror",

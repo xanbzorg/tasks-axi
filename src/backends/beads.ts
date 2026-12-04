@@ -144,6 +144,7 @@ interface BdIssue {
   id: string;
   title: string;
   status: string;
+  assignee?: string;
   priority?: number;
   issue_type?: string;
   description?: string;
@@ -556,6 +557,9 @@ export class BeadsStore implements Store {
       links: deriveLinks(title),
       deps: [],
     };
+    if (typeof issue.assignee === "string" && issue.assignee !== "") {
+      task.assignee = issue.assignee;
+    }
     for (const edge of issue.dependencies ?? []) {
       const type = DEP_TYPE_FROM_BD[edge.type];
       if (!type) continue;

@@ -68,6 +68,7 @@ export interface Task {
   kind?: string;
   /** "firstmate", "no-mistakes", "hibit-monorepo" */
   repo?: string;
+  assignee?: string;
   /** The task body, used for full notes and truncated in list/show. */
   body?: string;
   /** Typed links: PR url, data/<id>/report.md path, or generic doc url. */

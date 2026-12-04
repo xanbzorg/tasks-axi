@@ -59,6 +59,7 @@ examples:
 export const LIST_HELP = `usage: tasks-axi list [flags]
 flags:
   --state <queued|in_flight|done|held>, --repo <name>, --kind <name>, --blocked
+  --assignee <name> (matches tasks with a native assignee)
   --limit <n>, --fields <a,b,c>  (extra: ${Object.keys(LIST_EXTRA_FIELDS)
     .sort()
     .join(", ")})
@@ -381,6 +382,10 @@ export async function listCommand(
     takeFlag(args, "--kind"),
   );
   const onlyBlocked = takeBoolFlag(args, "--blocked");
+  const assignee = requireNonEmptySingleLineFlagValue(
+    "--assignee",
+    takeFlag(args, "--assignee"),
+  );
   const limit = parseOptionalNonNegativeIntegerFlag(
     "--limit",
     takeFlag(args, "--limit"),
@@ -402,6 +407,7 @@ export async function listCommand(
   }
   if (repo) matched = matched.filter((t) => t.repo === repo);
   if (kind) matched = matched.filter((t) => (t.kind ?? "task") === kind);
+  if (assignee) matched = matched.filter((t) => t.assignee === assignee);
   if (onlyBlocked) matched = matched.filter((t) => blocked.has(t.id));
 
   const total = matched.length;

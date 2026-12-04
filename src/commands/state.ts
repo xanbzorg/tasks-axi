@@ -94,7 +94,7 @@ Clear a structured dispatch hold (idempotent).
 flags:
   --json   print the resulting task as a JSON object`;
 
-export const READY_HELP = `usage: tasks-axi ready [--repo <name>] [--include-held]
+export const READY_HELP = `usage: tasks-axi ready [--repo <name>] [--assignee <name>] [--include-held]
 List unblocked, unheld queued work dispatchable right now.
 Public-followup obligations are never dispatchable and appear only in the separate
 ready_public_followups group; use tasks-axi public-followup ready for their full payloads.
@@ -586,21 +586,25 @@ export async function readyCommand(
     takeFlag(args, "--repo"),
   );
   const includeHeld = takeBoolFlag(args, "--include-held");
+  const assignee = requireNonEmptySingleLineFlagValue(
+    "--assignee",
+    takeFlag(args, "--assignee"),
+  );
   requirePositionals(args, 0, 0, READY_HELP.split("\n")[0]);
 
   const all = (await store.list({})).items;
-  let items = readyTasks(all);
+  const matches = (task: Task): boolean =>
+    (!repo || task.repo === repo) && (!assignee || task.assignee === assignee);
+  const items = readyTasks(all).filter(matches);
   const blocked = blockedIds(all);
-  let held = heldTasks(all).filter(
+  const held = heldTasks(all).filter(
     (t) =>
       t.state === "queued" &&
       t.kind !== PUBLIC_FOLLOWUP_KIND &&
-      !blocked.has(t.id),
+      !blocked.has(t.id) &&
+      matches(t),
   );
-  let publicFollowups = readyPublicFollowups(all);
-  if (repo) items = items.filter((t) => t.repo === repo);
-  if (repo) held = held.filter((t) => t.repo === repo);
-  if (repo) publicFollowups = publicFollowups.filter((t) => t.repo === repo);
+  const publicFollowups = readyPublicFollowups(all).filter(matches);
   const isEmpty = items.length === 0;
 
   const blocks: string[] = [formatCountLine({ count: items.length })];
@@ -727,8 +731,14 @@ export async function mvCommand(
   if (store instanceof MarkdownStore) {
     await store.moveManyTo(ids, target);
   } else if (ids.length === 1) {
+    const id = ids[0];
     await target.create(taskToInput(tasks[0]));
-    await store.remove(ids[0]);
+    try {
+      await store.remove(id);
+    } catch (error) {
+      await target.remove(id);
+      throw error;
+    }
   } else {
     throw new AxiError(
       "Moving multiple tasks at once requires the markdown backend",
